@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tree Editor</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .menubar {
+            background-color: #f0f0f0;
+		display: flex; 
+		align-items: center;
+        }
+
+        .menu-logo {
+		position :absolute;
+		right:5vw;
+		top:10px;
+		line-height:10px;
+		font-size: 1em;
+
+        }
+	
+	.menu-button {
+            padding: 5px 10px;
+            margin: 0 2px;
+            border: none;
+            background: none;
+            cursor: pointer;
+        }
+	
+	.hamburger-button {
+	    padding: 5px 10px;
+	    margin-right: 10px;
+	    border: none;
+	    background: none;
+	    cursor: pointer;
+	    font-size: 20px;
+	}
+	
+        .menu-button:hover {
+            background-color: #e0e0e0;
+        }
+
+        .main-container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+
+        .tree-nav {
+		transition: width 0.3s ease;
+		width: 250px;
+        }
+	
+	.tree-nav.collapsed {
+	    width: 0;
+	    padding: 0;
+	    overflow: hidden;
+	}
+
+        .tree-item {
+            padding: 5px 0;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .tree-item.selected {
+            background-color: #e2e8f0;
+        }
+
+        .tree-item .toggle {
+            display: inline-block;
+            width: 20px;
+            text-align: center;
+        }
+
+        .tree-item .indent {
+            margin-left: 20px;
+        }
+
+        .editor-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            background-color: #AF9BE0;
+        }
+
+        .editor-toolbar {
+            padding: 10px;
+            background-color: #f8f8f8;
+            border-bottom: 1px solid #ccc;
+        }
+
+        .toolbar-button {
+            padding: 5px 10px;
+            margin: 0 2px;
+            border: 1px solid #ccc;
+            background-color: white;
+            cursor: pointer;
+        }
+
+        .toolbar-button:hover {
+            background-color: #f0f0f0;
+        }
+
+        .content-area {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+        }
+	
+	
+	.node-title-input {
+	    width: 100%;
+	    padding: 8px;
+	    margin-bottom: 10px;
+	    border: 1px solid #ccc;
+	    border-radius: 4px;
+	}
+
+	.welcome-message {
+	    text-align: center;
+	    padding: 20px;
+	    color: #666;
+	    font-size: 1.2em;
+	}
+	
+
+        #editor {
+            width: 100%;
+            height: 100%;
+            border: none;
+            outline: none;
+            padding: 20px;
+            background-color: white;
+            box-shadow: 0 0 10px rgba(0,0,0,0.1);
+        }
+
+        .dropdown-menu {
+            position: absolute;
+            background-color: white;
+            border: 1px solid #ccc;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
+            display: none;
+        }
+
+        .dropdown-menu.show {
+            display: block;
+        }
+
+        .dropdown-item {
+            padding: 5px 20px;
+            cursor: pointer;
+        }
+
+        .dropdown-item:hover {
+            background-color: #f0f0f0;
+        }
+	
+	.settings-dialog {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: white;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            z-index: 1000;
+            min-width: 500px;
+        }
+
+        .settings-dialog.show {
+            display: block;
+        }
+
+        .dialog-overlay {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(0,0,0,0.5);
+            z-index: 999;
+        }
+
+        .dialog-overlay.show {
+            display: block;
+        }
+
+        .shortcut-list {
+            margin: 10px 0;
+        }
+
+        .shortcut-item {
+            display: flex;
+            align-items: center;
+            margin: 5px 0;
+            padding: 5px;
+            border: 1px solid #eee;
+        }
+
+        .shortcut-action {
+            flex: 1;
+            margin-right: 10px;
+        }
+
+        .shortcut-key {
+            padding: 5px 10px;
+            background: #f5f5f5;
+            border: 1px solid #ddd;
+            border-radius: 3px;
+            cursor: pointer;
+        }
+
+        .shortcut-key:hover {
+            background: #eee;
+        }
+
+        .shortcut-key.recording {
+            background: #ffebee;
+        }
+
+        .dialog-buttons {
+            margin-top: 20px;
+            text-align: right;
+        }
+
+        .dialog-buttons button {
+            margin-left: 10px;
+            padding: 5px 15px;
+        }
+	
+    </style>
+</head>
+<body>
+    
+    <div class="menubar">
+    <button class="hamburger-button" onclick="toggleNav()">☰</button>
+    <button class="menu-button" onclick="showFileMenu(event)">檔案</button>
+    <button class="menu-button" onclick="showEditMenu(event)">編輯</button>
+    <button class="menu-button" onclick="showViewMenu(event)">檢視</button>
+    <button class="menu-button" onclick="showSettingsMenu(event)">設定</button>
+    <button class="menu-logo" >JSON <br> Tree Editor</button>
+    
+	</div>
+    
+
+
+    <div id="fileMenu" class="dropdown-menu">
+        <div class="dropdown-item" onclick="newFile()">新增</div>
+        <div class="dropdown-item" onclick="openFile()">開啟</div>
+        <div class="dropdown-item" onclick="saveAsFile()">另存新檔</div>
+	<div class="dropdown-item" onclick="closeFile()">關閉</div>
+
+	
+    </div>
+
+    <div id="editMenu" class="dropdown-menu">
+        <div class="dropdown-item" onclick="addNode()">新增節點</div>
+        <div class="dropdown-item" onclick="deleteNode()">刪除節點</div>
+    </div>
+
+    <div id="viewMenu" class="dropdown-menu">
+        <div class="dropdown-item" onclick="expandAll()">展開全部</div>
+        <div class="dropdown-item" onclick="collapseAll()">摺疊全部</div>
+    </div>
+    
+    
+    <div id="settingsMenu" class="dropdown-menu">
+        <div class="dropdown-item" onclick="showShortcutSettings()">快速鍵設定</div>
+    </div>
+    
+    
+    <div class="dialog-overlay" id="settingsOverlay">
+        <div class="settings-dialog" id="shortcutSettings">
+            <h2>快速鍵設定</h2>
+            <div class="shortcut-list" id="shortcutList">
+                <!-- 快捷鍵列表將由 JavaScript 動態生成 -->
+            </div>
+            <div class="dialog-buttons">
+                <button onclick="saveShortcutSettings()">確定</button>
+                <button onclick="closeShortcutSettings()">取消</button>
+            </div>
+        </div>
+    </div>
+    
+    
+
+    <div class="main-container">
+        <div class="tree-nav" id="treeNav"></div>
+        <div class="editor-area">
+	<input type="text" id="titleInput" class="node-title-input" placeholder="節點標題" />
+            <div class="editor-toolbar">
+                <button class="toolbar-button" onclick="formatText('bold')">B</button>
+                <button class="toolbar-button" onclick="formatText('italic')">I</button>
+                <button class="toolbar-button" onclick="formatText('underline')">U</button>
+		
+
+                <button class="toolbar-button" onclick="createList('bullet')">•</button>
+                <button class="toolbar-button" onclick="createList('number')">1.</button>
+		
+
+		
+		<select class="toolbar-select" onchange="changeFont(this.value)">
+                    <option value="">選擇字型</option>
+                    <option value="Arial">Arial</option>
+                    <option value="Times New Roman">Times New Roman</option>
+                    <option value="微軟正黑體">微軟正黑體</option>
+                    <option value="標楷體">標楷體</option>
+                    <option value="新細明體">新細明體</option>
+                    <option value="Courier New">Courier New</option>
+                    <option value="Georgia">Georgia</option>
+                    <option value="Verdana">Verdana</option>
+                </select>
+		
+		
+		
+            </div>
+            
+	    
+	    
+	    
+	    <div class="content-area">
+                <div id="editor" contenteditable="true"></div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let currentFile = null;
+        let treeData = {
+            root: {
+                id: 'root',
+                content: '根節點',
+                children: [],
+                expanded: true
+            }
+        };
+        let selectedNode = null;
+
+        // 初始化
+        function init() {
+            renderTree();
+            document.addEventListener('click', hideAllMenus);
+        }
+
+        // 顯示選單
+        function showFileMenu(event) {
+            event.stopPropagation();
+            hideAllMenus();
+            const menu = document.getElementById('fileMenu');
+            positionMenu(menu, event);
+        }
+
+        function showEditMenu(event) {
+            event.stopPropagation();
+            hideAllMenus();
+            const menu = document.getElementById('editMenu');
+            positionMenu(menu, event);
+        }
+
+        function showViewMenu(event) {
+            event.stopPropagation();
+            hideAllMenus();
+            const menu = document.getElementById('viewMenu');
+            positionMenu(menu, event);
+        }
+
+        function positionMenu(menu, event) {
+            const rect = event.target.getBoundingClientRect();
+            menu.style.top = `${rect.bottom}px`;
+            menu.style.left = `${rect.left}px`;
+            menu.classList.add('show');
+        }
+
+        function hideAllMenus() {
+            document.querySelectorAll('.dropdown-menu').forEach(menu => {
+                menu.classList.remove('show');
+            });
+        }
+
+        // 檔案操作
+        function newFile() {
+            if (confirm('確定要建立新檔案？未儲存的變更將會遺失。')) {
+                currentFile = null;
+                treeData = {
+                    root: {
+                        id: 'root',
+                        content: '根節點',
+                        children: [],
+                        expanded: true
+                    }
+                };
+                renderTree();
+                document.getElementById('editor').innerHTML = '';
+            }
+        }
+	
+	function closeFile() {
+    if (currentFile) {
+        if (confirm('確定要關閉當前檔案？未儲存的變更將會遺失。')) {
+            currentFile = null;
+            treeData = null;
+            selectedNode = null;
+            document.getElementById('editor').innerHTML = '<div class="welcome-message">請開啟舊檔或建立新檔案</div>';
+            document.getElementById('treeNav').innerHTML = '';
+            // 如果有標題輸入框，也要清空
+            document.getElementById('titleInput').value = '';
+        }
+    }
+}
+	
+	
+	
+        function openFile() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.accept = '.json';
+            input.onchange = (e) => {
+                const file = e.target.files[0];
+                if (file) {
+                    const reader = new FileReader();
+                    reader.onload = (e) => {
+                        try {
+                            const data = JSON.parse(e.target.result);
+                            treeData = data;
+                            currentFile = file.name;
+                            renderTree();
+                        } catch (err) {
+                            alert('無法讀取檔案');
+                        }
+                    };
+                    reader.readAsText(file);
+                }
+            };
+            input.click();
+        }
+
+        function saveFile() {
+            const content = JSON.stringify(treeData, null, 2);
+            const blob = new Blob([content], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = currentFile || 'document.json';
+            a.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function saveAsFile() {
+            currentFile = prompt('請輸入檔案名稱：', 'document.json');
+            if (currentFile) {
+                saveFile();
+            }
+        }
+
+
+	
+
+	let shortcuts = {
+            'addNode': {
+                key: '+',
+                description: '新增節點',
+                action: addNode
+            },
+            'deleteNode': {
+                key: '-',
+                description: '刪除節點',
+                action: deleteNode
+            },
+            'moveLeft': {
+                key: 'arrowleft',
+                description: '節點上移一層',
+                action: moveNodeLeft
+            },
+            'moveRight': {
+                key: 'arrowright',
+                description: '節點下移一層',
+                action: moveNodeRight
+            },
+            'moveUp': {
+                key: 'arrowup',
+                description: '節點向上移動',
+                action: moveNodeUp
+            },
+            'moveDown': {
+                key: 'arrowdown',
+                description: '節點向下移動',
+                action: moveNodeDown
+            }
+        };
+
+        // 快捷鍵監聽器
+        document.addEventListener('keydown', function(e) {
+            // 如果正在編輯文字，不觸發快捷鍵
+            if (e.target.matches('[contenteditable]') || e.target.matches('input')) {
+                return;
+            }
+
+            const key = `${e.ctrlKey ? 'ctrl+' : ''}${e.key.toLowerCase()}`;
+            
+            for (let shortcutId in shortcuts) {
+                if (shortcuts[shortcutId].key === key) {
+                    e.preventDefault();
+                    shortcuts[shortcutId].action();
+                    break;
+                }
+            }
+        });
+
+        // 節點移動功能
+        function moveNodeLeft() {
+            if (!selectedNode || selectedNode === 'root') return;
+            
+            const currentNode = findNode(selectedNode, treeData.root);
+            const parentNode = findParentNode(selectedNode, treeData.root);
+            const grandParentNode = findParentNode(parentNode.id, treeData.root);
+            
+            if (grandParentNode) {
+                // 從當前父節點中移除
+                parentNode.children = parentNode.children.filter(child => child.id !== selectedNode);
+                // 添加到祖父節點的子節點列表中
+                if (!grandParentNode.children) grandParentNode.children = [];
+                grandParentNode.children.push(currentNode);
+                renderTree();
+            }
+        }
+
+        function moveNodeRight() {
+            if (!selectedNode || selectedNode === 'root') return;
+            
+            const currentNode = findNode(selectedNode, treeData.root);
+            const parentNode = findParentNode(selectedNode, treeData.root);
+            
+            if (parentNode) {
+                const siblings = parentNode.children;
+                const currentIndex = siblings.findIndex(node => node.id === selectedNode);
+                
+                if (currentIndex > 0) {
+                    // 從當前父節點中移除
+                    siblings.splice(currentIndex, 1);
+                    // 添加到前一個兄弟節點的子節點列表中
+                    const newParent = siblings[currentIndex - 1];
+                    if (!newParent.children) newParent.children = [];
+                    newParent.children.push(currentNode);
+                    renderTree();
+                }
+            }
+        }
+
+        function moveNodeUp() {
+            if (!selectedNode || selectedNode === 'root') return;
+            
+            const parentNode = findParentNode(selectedNode, treeData.root);
+            if (parentNode) {
+                const siblings = parentNode.children;
+                const currentIndex = siblings.findIndex(node => node.id === selectedNode);
+                
+                if (currentIndex > 0) {
+                    // 交換位置
+                    [siblings[currentIndex], siblings[currentIndex - 1]] = 
+                    [siblings[currentIndex - 1], siblings[currentIndex]];
+                    renderTree();
+                }
+            }
+        }
+
+        function moveNodeDown() {
+            if (!selectedNode || selectedNode === 'root') return;
+            
+            const parentNode = findParentNode(selectedNode, treeData.root);
+            if (parentNode) {
+                const siblings = parentNode.children;
+                const currentIndex = siblings.findIndex(node => node.id === selectedNode);
+                
+                if (currentIndex < siblings.length - 1) {
+                    // 交換位置
+                    [siblings[currentIndex], siblings[currentIndex + 1]] = 
+                    [siblings[currentIndex + 1], siblings[currentIndex]];
+                    renderTree();
+                }
+            }
+        }
+
+        // 尋找父節點的輔助函數
+        function findParentNode(nodeId, currentNode) {
+            if (currentNode.children) {
+                for (let child of currentNode.children) {
+                    if (child.id === nodeId) return currentNode;
+                    const found = findParentNode(nodeId, child);
+                    if (found) return found;
+                }
+            }
+            return null;
+        }
+
+        // 設定介面相關函數
+        function showSettingsMenu(event) {
+            event.stopPropagation();
+            hideAllMenus();
+            const menu = document.getElementById('settingsMenu');
+            const rect = event.target.getBoundingClientRect();
+            menu.style.top = `${rect.bottom}px`;
+            menu.style.left = `${rect.left}px`;
+            menu.classList.add('show');
+        }
+
+        function showShortcutSettings() {
+            hideAllMenus();
+            document.getElementById('settingsOverlay').classList.add('show');
+            document.getElementById('shortcutSettings').classList.add('show');
+            renderShortcutList();
+        }
+
+        function closeShortcutSettings() {
+            document.getElementById('settingsOverlay').classList.remove('show');
+            document.getElementById('shortcutSettings').classList.remove('show');
+        }
+
+        function renderShortcutList() {
+            const container = document.getElementById('shortcutList');
+            container.innerHTML = '';
+
+            for (let id in shortcuts) {
+                const shortcut = shortcuts[id];
+                const item = document.createElement('div');
+                item.className = 'shortcut-item';
+                item.innerHTML = `
+                    <div class="shortcut-action">${shortcut.description}</div>
+                    <div class="shortcut-key" onclick="recordShortcut('${id}', this)">${shortcut.key}</div>
+                `;
+                container.appendChild(item);
+            }
+        }
+
+        let recordingShortcut = null;
+        let recordingElement = null;
+
+        function recordShortcut(id, element) {
+            if (recordingElement) {
+                recordingElement.classList.remove('recording');
+            }
+            recordingShortcut = id;
+            recordingElement = element;
+            element.classList.add('recording');
+            element.textContent = '請按下新的快捷鍵...';
+
+            function handleKeyPress(e) {
+                e.preventDefault();
+                const key = `${e.ctrlKey ? 'ctrl+' : ''}${e.key.toLowerCase()}`;
+                shortcuts[recordingShortcut].key = key;
+                element.textContent = key;
+                element.classList.remove('recording');
+                recordingShortcut = null;
+                recordingElement = null;
+                document.removeEventListener('keydown', handleKeyPress);
+            }
+
+            document.addEventListener('keydown', handleKeyPress, { once: true });
+        }
+
+        function saveShortcutSettings() {
+            // 可以在這裡添加保存到 localStorage 的邏輯
+            closeShortcutSettings();
+        }
+
+        // 初始化時添加快捷鍵設定的支援
+        function init() {
+            renderTree();
+            document.addEventListener('click', hideAllMenus);
+            
+            // 如果有儲存的快捷鍵設定，載入它們
+            const savedShortcuts = localStorage.getItem('shortcuts');
+            if (savedShortcuts) {
+                shortcuts = JSON.parse(savedShortcuts);
+            }
+        }
+
+
+
+
+        // 樹狀結構操作
+        function renderTree() {
+            const treeNav = document.getElementById('treeNav');
+            treeNav.innerHTML = '';
+            renderNode(treeData.root, treeNav, 0);
+        }
+	
+	
+	function toggleNav() {
+	    const nav = document.getElementById('treeNav');
+	    nav.classList.toggle('collapsed');
+	}
+
+        function renderNode(node, container, level) {
+            const div = document.createElement('div');
+            div.className = 'tree-item';
+            div.dataset.id = node.id;
+            
+            if (selectedNode === node.id) {
+                div.classList.add('selected');
+            }
+
+            const indent = ''.padStart(level * 20, ' ');
+            const hasChildren = node.children && node.children.length > 0;
+            
+            div.innerHTML = `
+                <span class="toggle">${hasChildren ? (node.expanded ? '▼' : '▶') : '　'}</span>
+                <span>${node.title}</span>
+            `;
+            
+            div.style.paddingLeft = `${level * 20}px`;
+            
+            div.onclick = (e) => {
+                e.stopPropagation();
+                selectNode(node.id);
+            };
+            
+            container.appendChild(div);
+
+            if (hasChildren && node.expanded) {
+                node.children.forEach(child => {
+                    renderNode(child, container, level + 1);
+                });
+            }
+        }
+
+        function selectNode(id) {
+            selectedNode = id;
+            const node = findNode(id, treeData.root);
+            if (node) {
+	    document.getElementById('titleInput').value = node.title || '';
+                document.getElementById('editor').innerHTML = node.content || '';
+            }
+            renderTree();
+        }
+
+        function findNode(id, node) {
+            if (node.id === id) return node;
+            if (node.children) {
+                for (let child of node.children) {
+                    const found = findNode(id, child);
+                    if (found) return found;
+                }
+            }
+            return null;
+        }
+
+        // 編輯器操作
+        function formatText(command) {
+            document.execCommand(command, false, null);
+        }
+
+        function createList(type) {
+            document.execCommand(type === 'bullet' ? 'insertUnorderedList' : 'insertOrderedList', false, null);
+        }
+
+        // 節點操作
+        function addNode() {
+            const parentId = selectedNode || 'root';
+            const parent = findNode(parentId, treeData.root);
+            
+            if (parent) {
+                const newNode = {
+                    id: 'node_' + Date.now(),
+                   title: '新節點',  
+		    content: '',
+                    children: []
+                };
+                
+                if (!parent.children) parent.children = [];
+                parent.children.push(newNode);
+                parent.expanded = true;
+                
+                renderTree();
+                selectNode(newNode.id);
+            }
+        }
+
+        function deleteNode() {
+            if (selectedNode && selectedNode !== 'root') {
+                if (confirm('確定要刪除選中的節點嗎？')) {
+                    deleteNodeById(selectedNode, treeData.root);
+                    selectedNode = null;
+                    renderTree();
+                    document.getElementById('editor').innerHTML = '';
+                }
+            }
+        }
+
+        function deleteNodeById(id, node) {
+            if (node.children) {
+                const index = node.children.findIndex(child => child.id === id);
+                if (index !== -1) {
+                    node.children.splice(index, 1);
+                    return true;
+                }
+                
+                for (let child of node.children) {
+                    if (deleteNodeById(id, child)) return true;
+                }
+            }
+            return false;
+        }
+
+        // 視圖操作
+        function expandAll() {
+            expandNode(treeData.root);
+            renderTree();
+        }
+
+        function collapseAll() {
+            collapseNode(treeData.root);
+            renderTree();
+        }
+
+        function expandNode(node) {
+            node.expanded = true;
+            if (node.children) {
+                node.children.forEach(expandNode);
+            }
+        }
+
+        function collapseNode(node) {
+            node.expanded = false;
+            if (node.children) {
+                node.children.forEach(collapseNode);
+            }
+        }
+
+	function changeFont(fontFamily) {
+            if (!fontFamily) return; // 如果選擇了預設選項則不執行
+            document.execCommand('fontName', false, fontFamily);
+            
+            // 確保編輯器保持焦點
+            document.getElementById('editor').focus();
+            
+            // 如果有選中的節點，更新其內容
+            if (selectedNode) {
+                const node = findNode(selectedNode, treeData.root);
+                if (node) {
+                    node.content = document.getElementById('editor').innerHTML;
+                }
+            }
+        }
+	
+	
+	
+
+
+
+
+
+        // 在編輯器內容變更時保存到節點
+        document.getElementById('editor').addEventListener('input', () => {
+            if (selectedNode) {
+                const node = findNode(selectedNode, treeData.root);
+                if (node) {
+                    node.content = document.getElementById('editor').innerHTML;
+                }
+            }
+        });
+	
+	
+	document.getElementById('titleInput').addEventListener('input', () => {
+    if (selectedNode) {
+        const node = findNode(selectedNode, treeData.root);
+        if (node) {
+            node.title = document.getElementById('titleInput').value;
+            renderTree(); // 重新渲染樹狀導航以更新標題
+        }
+    }
+});
+	
+	
+	
+
+        // 初始化應用程式
+        init();
+    </script>
+</body>
+</html>
